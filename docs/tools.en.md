@@ -8,6 +8,8 @@ Checked against Topoliner 0.13.5 in QGIS 4.2.3. RustGIS receives 2D coordinates.
 
 [README](https://github.com/Valery35/topoliner-rustgis#readme) · [Русский](tools.ru.md)
 
+### 1. Topology
+
 - [1.01 Polygon topology check](#topologyaudit)
 - [1.02 Line topology check](#lineaudit)
 - [1.03 Polygon topology cleanup](#topologyfix)
@@ -16,6 +18,9 @@ Checked against Topoliner 0.13.5 in QGIS 4.2.3. RustGIS receives 2D coordinates.
 - [1.06 Insertion of missing nodes](#insertnodes)
 - [1.07 Assembly check by attribute](#assemblycheck)
 - [1.08 Contours into a coverage](#cutintocoverage)
+
+### 2. Generalisation
+
 - [2.01 Topology-preserving simplify](#topologysimplify)
 - [2.02 Polygon borders as lines](#boundaries)
 - [2.03 Coverage topology model](#coverage)
@@ -80,7 +85,7 @@ Fixes everything that is certainly technical debris and leaves alone anything th
 | Delete objects smaller than the area threshold · `drop_tiny` | off | Off by default. Deleting a feature destroys its attributes as well. Without this checkbox such features only go to the remaining problems layer. |
 | Cavity larger than this area is not counted as a gap (0 - ignore) · `cavity` | 0.0 | A cavity larger than this area is taken as part of the design and is not a finding. This is a pillar, a lake, an unmapped area. A small hole in a coverage is a defect, a very large one almost never is. |
 | Spike angle threshold, degrees · `spike` | 1.0 | A vertex is removed when the line turns back at it with an angle smaller than this value. A value of about one degree removes only obvious digitising artefacts. |
-| Remaining problems · `remains` | off | Points where something cannot be fixed or is not allowed to be fixed. The fields are the same as in the findings layer of tool 1.01. |
+| Remaining problems · `remains` | on | Points where something cannot be fixed or is not allowed to be fixed. The fields are the same as in the findings layer of tool 1.01. |
 
 **Output layers and attributes**
 
@@ -103,7 +108,7 @@ Fixes what is certainly a digitising trace and leaves alone anything that may ca
 | Insert missing nodes · `do_snap` | on | Snapping of ends and insertion of missing nodes into the edges of neighbouring lines. A vertex is never moved farther than the tolerance. |
 | Delete lines shorter than the length threshold · `drop_short` | off | Off by default. Deleting a feature destroys its attributes as well. Without this checkbox such lines only go to the remaining problems. |
 | Spike angle threshold, degrees · `spike` | 1.0 | A spike is a line turning back almost in place. An angle between the incoming and the outgoing edge smaller than this value counts as a spike. |
-| Remaining problems · `remains` | off | Points where something cannot be fixed or is not allowed to be fixed. The fields are the same as in the findings layer of tool 1.02. |
+| Remaining problems · `remains` | on | Points where something cannot be fixed or is not allowed to be fixed. The fields are the same as in the findings layer of tool 1.02. |
 
 **Output layers and attributes**
 

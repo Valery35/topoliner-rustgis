@@ -421,6 +421,40 @@ fn manifest_tools_follow_tools_json() {
     }
     // манифест описывает ровно те инструменты, что предлагает продукт
     assert_eq!(tools.len(), OPTIONS.offered.len());
+    let catalog: J = serde_json::from_slice(topoliner_rustgis::TOOLS_JSON).expect("catalog");
+    for spec in catalog["tools"].as_array().expect("tools") {
+        let tool = tools.iter().find(|t| t["id"] == spec["name"]).expect("tool");
+        let (en, ru_name) = match spec["group"].as_str() {
+            Some("1") => ("Topoliner › 1. Topology", "Topoliner › 1. Топология"),
+            Some("2") => ("Topoliner › 2. Generalisation", "Topoliner › 2. Генерализация"),
+            group => unreachable!("Unknown QGIS group {group:?}"),
+        };
+        assert_eq!(tool["toolbox"], en);
+        assert_eq!(m["i18n"]["ru"][en], ru_name);
+        assert_eq!(m["i18n"]["ru"][en.rsplit(" › ").next().expect("group")], ru_name.rsplit(" › ").next().expect("group"));
+        let mut visible = Vec::new();
+        for p in spec["params"].as_array().expect("QGIS parameters") {
+            let key = p["key"].as_str().expect("key").to_lowercase();
+            if topoliner_rustgis::manifest::HIDDEN.contains(&key.as_str())
+                || (p["kind"] == "sink" && p["optional"] != true) {
+                continue;
+            }
+            visible.push(key.clone());
+            let form = tool["params"].as_array().expect("fields").iter().find(|f| f["name"] == key).expect("field");
+            if p["kind"] == "sink" {
+                assert_eq!(form["default"], json!(key == "remains"));
+            }
+            if p["kind"] == "field" {
+                assert_eq!(form["required"].as_bool().unwrap_or(false), p["optional"] != true);
+            }
+            if p["geometry"] == json!(["polygon"]) {
+                assert_eq!(form["kind"], "polygonLayer");
+            }
+        }
+        let params: Vec<_> = tool["params"].as_array().expect("fields").iter()
+            .map(|p| p["name"].as_str().expect("name")).collect();
+        assert_eq!(visible, params);
+    }
     // скрытых полей в окне нет
     for t in &tools {
         for p in t["params"].as_array().expect("params") {

@@ -62,6 +62,17 @@ impl Product for Topoliner {
     }
 
     fn compute(&self, tool: &Tool, values: &J, lang: Lang) -> Result<(J, Vec<String>), Failure> {
+        for param in &tool.params {
+            let value = &values[&param.key];
+            let out_of_range = value.as_f64().is_some_and(|x| {
+                param.minimum.is_some_and(|min| x < min) || param.maximum.is_some_and(|max| x > max)
+            });
+            let allowed = crate::manifest::layer_geometry(&tool.name, param);
+            let geometry = values.get(format!("@{}", param.key)).and_then(|info| info["geometry"].as_str());
+            if out_of_range || geometry.is_some_and(|g| g != "none" && !allowed.is_empty() && !allowed.contains(&g)) {
+                return Err(Failure::Values(param.label.get(lang).to_owned()));
+            }
+        }
         match tool.name.as_str() {
             "topologyaudit" => topology_audit(values, lang),
             "lineaudit" => line_audit(values, lang),
@@ -353,7 +364,7 @@ fn cut_into_coverage(values: &J, lang: Lang) -> Result<(J, Vec<String>), Failure
         2 => cut::Mode::Inset,
         _ => cut::Mode::Overlay,
     };
-    let area = number(values, "AREA").unwrap_or(0.0);
+    let area = number(values, "AREA").unwrap_or(1.0);
     let node_eps = number(values, "NODE_EPS").unwrap_or(1e-6);
 
     // Состояние покрытия: объекты в порядке входа, дальше созданные.
@@ -493,7 +504,7 @@ fn assembly_check(values: &J, lang: Lang) -> Result<(J, Vec<String>), Failure> {
         })
         .collect();
     let s = assembly::Settings {
-        area_threshold: number(values, "AREA").unwrap_or(0.0),
+        area_threshold: number(values, "AREA").unwrap_or(1.0),
         max_gap: number(values, "MAX_GAP").unwrap_or(0.0),
         ignore_holes: flag(values, "IGNORE_HOLES", false),
         is_line: !layer.is_polygon,
@@ -591,7 +602,7 @@ fn topology_fix(values: &J, lang: Lang) -> Result<(J, Vec<String>), Failure> {
         "OUTPUT".into(),
         clean::shapes_layer(&layer.items, &layer.attrs, &layer.fields, &done.shapes, true),
     );
-    if flag(values, "REMAINS", false) {
+    if flag(values, "REMAINS", true) {
         out.insert("REMAINS".into(), audit::findings_layer(&done.left, lang));
     }
     let mut messages = topo_fix::report(layer.items.len(), written, &done, &s, lang);
@@ -644,7 +655,7 @@ fn line_fix(values: &J, lang: Lang) -> Result<(J, Vec<String>), Failure> {
         "OUTPUT".into(),
         clean::shapes_layer(&layer.items, &layer.attrs, &layer.fields, &shapes, false),
     );
-    if flag(values, "REMAINS", false) {
+    if flag(values, "REMAINS", true) {
         out.insert(
             "REMAINS".into(),
             line_checks::findings_layer(&done.left, lang),

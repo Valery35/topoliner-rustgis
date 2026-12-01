@@ -10,7 +10,8 @@
 //! `tests/manifest.rs` сверяет раздел с файлом и по переменной окружения
 //! `TOPOLINER_MANIFEST` переписывает его.
 
-use rustgis_kit::Catalog;
+use rustgis_kit::{Catalog, catalog::Param};
+use serde_json::json;
 use serde_json::Value as J;
 
 /// Манифест как он лежит в репозитории.
@@ -64,12 +65,45 @@ fn retell(v: &mut J, table: &[(&str, &str)]) {
     }
 }
 
+/// Geometry accepted by the corresponding Processing layer parameter.
+pub fn layer_geometry(tool: &str, param: &Param) -> &'static [&'static str] {
+    match param.kind.as_str() {
+        "lines" => &["line"],
+        "features" => match tool {
+            "topologyclean" | "insertnodes" | "assemblycheck" | "topologysimplify" => &["polygon", "line"],
+            _ => &["polygon"],
+        },
+        _ => &[],
+    }
+}
+
 /// Раздел `tools` манифеста и русские строки к нему, без скрытых полей
 /// и с единицами окна RustGIS.
 pub fn tools_section(catalog: &Catalog) -> (Vec<J>, serde_json::Map<String, J>) {
-    let (mut tools, ru) = rustgis_kit::manifest::tools_section(catalog, &crate::product::OPTIONS);
+    let (mut tools, mut ru) = rustgis_kit::manifest::tools_section(catalog, &crate::product::OPTIONS);
     for t in tools.iter_mut() {
+        let Some(tool) = t["id"].as_str().and_then(|id| catalog.by_rg_id(id)) else { continue };
+        let (en, localized) = match tool.code.split_once('.').map(|(group, _)| group) {
+            Some("1") => ("Topoliner › 1. Topology", "Topoliner › 1. Топология"),
+            Some("2") => ("Topoliner › 2. Generalisation", "Topoliner › 2. Генерализация"),
+            _ => ("Topoliner", "Topoliner"),
+        };
+        t["toolbox"] = json!(en);
+        ru.insert(en.to_owned(), json!(localized));
         if let Some(params) = t["params"].as_array_mut() {
+            for field in params.iter_mut() {
+                let key = field["name"].as_str().unwrap_or("").to_ascii_uppercase();
+                let Some(param) = tool.param(&key) else { continue };
+                if layer_geometry(&tool.name, param) == ["polygon"] {
+                    field["kind"] = json!("polygonLayer");
+                }
+                if param.kind == "field" && !param.optional {
+                    field["required"] = json!(true);
+                }
+                if param.kind == "sink" && param.optional {
+                    field["default"] = json!(key == "REMAINS");
+                }
+            }
             params.retain(|p| !HIDDEN.contains(&p["name"].as_str().unwrap_or("")));
         }
         retell(t, UNITS_EN);
@@ -87,7 +121,16 @@ pub fn tools_section(catalog: &Catalog) -> (Vec<J>, serde_json::Map<String, J>) 
     for t in &tools {
         collect(t, &mut kept);
     }
-    let ru = ru.into_iter().filter(|(k, _)| kept.contains(k)).collect();
+    let mut ru: serde_json::Map<String, J> = ru.into_iter().filter(|(k, _)| kept.contains(k)).collect();
+    // The RustGIS tree translates each component of the toolbox path separately.
+    for t in &tools {
+        if let Some(path) = t["toolbox"].as_str()
+            && let Some(localized) = ru.get(path).and_then(J::as_str)
+            && let (Some((_, group)), Some((_, label))) = (path.rsplit_once(" › "), localized.rsplit_once(" › "))
+        {
+            ru.insert(group.to_owned(), json!(label));
+        }
+    }
     (tools, ru)
 }
 
