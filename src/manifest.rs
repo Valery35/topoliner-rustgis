@@ -21,7 +21,7 @@ pub const PLUGIN_JSON: &str = include_str!("../plugin.json");
 /// `keep_z` хранит высоту в итоге. Слои RustGIS приходят без Z, хранить
 /// нечего, и в расчёте поле ведёт себя как выключенное. В окне модуля
 /// QGIS оно остаётся как было.
-pub const HIDDEN: &[&str] = &["keep_z"];
+pub const HIDDEN: &[&str] = &["keep_z", "z_mode"];
 
 /// Единицы в подписях полей, английские.
 ///

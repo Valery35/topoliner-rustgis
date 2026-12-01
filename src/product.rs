@@ -89,7 +89,7 @@ impl Product for Topoliner {
 fn about(lang: Lang) -> J {
     let (title, text) = match lang {
         Lang::Ru => (
-            "О программе Topoliner",
+            "О модуле Topoliner",
             "Topoliner приводит в порядок топологию полигональных и линейных покрытий. Расширение считает так же, как модуль QGIS, и сверяется с его прогонами.",
         ),
         Lang::En => (
@@ -103,7 +103,9 @@ fn about(lang: Lang) -> J {
         "version": env!("CARGO_PKG_VERSION"),
         "text": [text],
         "links": [
-            {"label": "GitHub", "url": "https://github.com/Valery35/topoliner"},
+            {"label": if lang == Lang::Ru { "Справочник инструментов" } else { "Tool reference" }, "url": if lang == Lang::Ru { "https://github.com/Valery35/topoliner-rustgis/blob/main/docs/tools.ru.md" } else { "https://github.com/Valery35/topoliner-rustgis/blob/main/docs/tools.en.md" }},
+            {"label": if lang == Lang::Ru { "Выпуски" } else { "Releases" }, "url": "https://github.com/Valery35/topoliner-rustgis/releases"},
+            {"label": "GitHub · Topoliner for RustGIS", "url": "https://github.com/Valery35/topoliner-rustgis"},
         ],
     })
 }
@@ -533,7 +535,11 @@ fn topology_simplify(values: &J, lang: Lang) -> Result<(J, Vec<String>), Failure
             .sum()
     };
     let before: Vec<arcs::Parts> = layer.items.iter().map(|(_f, p)| p.clone()).collect();
-    let done = simplify::simplify_topology(&flat.rings, &flat.closed, &s);
+    let keys = group_keys(values, layer.items.iter().map(|(fid, _)| *fid));
+    let done = match &keys {
+        Some(keys) => simplify::simplify_groups(&flat, keys, &s),
+        None => simplify::simplify_topology(&flat.rings, &flat.closed, &s),
+    };
     let after = simplify::rebuild(&layer.items, &flat, &done.rings);
     let written = after.iter().filter(|p| !p.is_empty()).count();
     let out = json!({
@@ -547,7 +553,10 @@ fn topology_simplify(values: &J, lang: Lang) -> Result<(J, Vec<String>), Failure
         before: measure(&before),
         after: measure(&after),
     };
-    let messages = simplify::report(&outcome, &s, &done.stats, lang);
+    let mut messages = simplify::report(&outcome, &s, &done.stats, lang);
+    if let Some(keys) = keys {
+        messages.insert(1, grouping_line(values, &keys, lang));
+    }
     Ok((out, messages))
 }
 
@@ -730,6 +739,7 @@ fn topology_clean(values: &J, lang: Lang) -> Result<(J, Vec<String>), Failure> {
         mode,
         priority: values.get("PRIORITY").and_then(J::as_u64).unwrap_or(1) as usize,
         crossings: flag(values, "CROSSINGS", true),
+        repair: values.get("REPAIR").and_then(J::as_u64).unwrap_or(0),
         protect: flag(values, "PROTECT", true),
         validate: flag(values, "VALIDATE", true),
         report: flag(values, "REPORT", false),

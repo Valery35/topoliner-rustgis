@@ -403,6 +403,28 @@ pub fn flatten(items: &[arcs::Shape], is_polygon: bool) -> Flat {
     flat
 }
 
+pub fn simplify_groups(flat: &Flat, keys: &[String], settings: &SimplifySettings) -> Simplified {
+    let mut groups = std::collections::BTreeMap::new();
+    for (i, &(feature, _)) in flat.owner.iter().enumerate() {
+        groups.entry(&keys[feature]).or_insert_with(Vec::new).push(i);
+    }
+    let mut result = Simplified { rings: vec![None; flat.rings.len()], stats: Stats::default() };
+    for indices in groups.values() {
+        let rings = indices.iter().map(|&i| flat.rings[i].clone()).collect::<Vec<_>>();
+        let closed = indices.iter().map(|&i| flat.closed[i]).collect::<Vec<_>>();
+        let group = simplify_topology(&rings, &closed, settings);
+        result.stats.arcs += group.stats.arcs;
+        result.stats.arcs_shared += group.stats.arcs_shared;
+        result.stats.vertices_in += group.stats.vertices_in;
+        result.stats.vertices_out += group.stats.vertices_out;
+        result.stats.rings_degenerate += group.stats.rings_degenerate;
+        for (&i, ring) in indices.iter().zip(group.rings) {
+            result.rings[i] = ring;
+        }
+    }
+    result
+}
+
 /// Собирает кольца обратно по объектам.
 pub fn rebuild(items: &[arcs::Shape], flat: &Flat, rings: &[Option<Vec<Pt>>]) -> Vec<Parts> {
     let mut out: Vec<Parts> = items
@@ -425,6 +447,22 @@ pub fn rebuild(items: &[arcs::Shape], flat: &Flat, rings: &[Option<Vec<Pt>>]) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn separate_groups_do_not_share_arcs() {
+        let ring = vec![[0.,0.], [4.,0.], [4.,4.], [0.,4.]];
+        let flat = Flat {
+            rings: vec![ring.clone(), ring], closed: vec![true, true], owner: vec![(0, 0), (1, 0)]
+        };
+        let settings = SimplifySettings {
+            tolerance: 0.1, grid: 1e-6, min_points: 0, smooth: 0, method: Method::Douglas
+        };
+        let same = simplify_groups(&flat, &["a".into(), "a".into()], &settings);
+        let separate = simplify_groups(&flat, &["a".into(), "b".into()], &settings);
+        assert!(same.stats.arcs_shared > 0);
+        assert_eq!(separate.stats.arcs_shared, 0);
+        assert_eq!(separate.rings.len(), 2);
+    }
 
     /// Пила вдоль прямой срезается Дугласом-Пекером целиком.
     #[test]

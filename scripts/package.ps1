@@ -35,7 +35,10 @@ try {
     $packer = Join-Path $Kit 'scripts\package.ps1'
     if (-not (Test-Path $packer)) { throw "no rustgis-kit at ${Kit} - pass -Kit" }
 
-    & $packer -Manifest (Join-Path $root 'plugin.json') -Program $program -Dist (Join-Path $root $Dist)
+    & $packer -Manifest (Join-Path $root 'plugin.json') -Program $program -Dist (Join-Path $root $Dist) -Extra @{
+        'docs/tools.ru.md' = (Join-Path $root 'docs/tools.ru.md')
+        'docs/tools.en.md' = (Join-Path $root 'docs/tools.en.md')
+    }
 }
 finally {
     Pop-Location

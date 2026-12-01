@@ -436,7 +436,7 @@ dependencies = [
 
 [[package]]
 name = "topoliner-rustgis"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "geo",
  "rustgis-kit",

@@ -216,11 +216,30 @@ pub struct CleanRun {
     pub mode: Mode,
     pub priority: usize,
     pub crossings: bool,
+    pub repair: u64,
     pub protect: bool,
     pub validate: bool,
     pub report: bool,
     /// Кольца слоя-эталона. Они не изменяются и дают вершины-лидеры.
     pub fixed: Vec<Vec<Pt>>,
+}
+
+fn repair_snapped(result: &mut Parts, original: &Parts, try_repair: bool) {
+    use geo::Validation;
+    let geom = backend::geom_of(result);
+    if result.is_empty() || geom.is_valid() || !backend::geom_of(original).is_valid() {
+        return;
+    }
+    if try_repair {
+        let fixed = backend::make_valid(&geom);
+        let area = backend::area(&geom);
+        if area > 0.0 && !backend::is_empty(&fixed) && fixed.is_valid()
+            && (area - backend::area(&fixed)).abs() <= 0.25 * area {
+            *result = fixed.0.iter().map(backend::rings_of).collect();
+            return;
+        }
+    }
+    result.clone_from(original);
 }
 
 /// 1.05 Сшивка узлов и вершин: выходы прогона и строки журнала.
@@ -292,7 +311,12 @@ pub fn topology_clean(
     for (pos, &src) in order.iter().enumerate() {
         new_rings[src] = done.rings.get(pos).cloned().flatten();
     }
-    let after = rebuild(items, &flat, &new_rings);
+    let mut after = rebuild(items, &flat, &new_rings);
+    if is_polygon && run.repair != 2 {
+        for (result, original) in after.iter_mut().zip(&before) {
+            repair_snapped(result, original, run.repair == 0);
+        }
+    }
     let area_after = if is_polygon { area_of(&after) } else { 0.0 };
     let invalid_after = if run.validate && is_polygon {
         invalid_count(&after)
@@ -671,6 +695,17 @@ pub fn insert_nodes(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn snapping_repair_restores_original_when_area_guard_fails() {
+        let original = vec![vec![vec![[0.,0.], [4.,0.], [4.,4.], [0.,4.], [0.,0.]]]];
+        let crossed = vec![vec![vec![[0.,0.], [4.,4.], [4.,0.], [0.,4.], [0.,0.]]]];
+        for try_repair in [true, false] {
+            let mut result = crossed.clone();
+            repair_snapped(&mut result, &original, try_repair);
+            assert_eq!(result, original);
+        }
+    }
 
     /// Т-образный стык: узел вставляется в ребро, площадь не меняется.
     #[test]
