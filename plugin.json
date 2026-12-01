@@ -1,7 +1,7 @@
 {
   "id": "topoliner",
   "name": "Topoliner",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Topoliner for RustGIS: topology of polygon and line coverages. The tools find violations and tell technical debris from possible meaning. They compute as the QGIS plugin does and are checked against its runs.",
   "author": "Inform++ LLC",
   "license": "GPL-3.0-or-later",
@@ -11,8 +11,9 @@
   "run": { "windows": ["bin/topoliner-rustgis.exe", "rustgis-plugin"] },
   "minRustgisVersion": "0.7.0",
   "commands": [
-    { "id": "about", "label": "About Topoliner", "help": "Version, tool reference and release history.", "icon": "help", "params": "{} (answers the window title, the program title and version, text paragraphs and links with labels in the RustGIS language)" }
+    { "id": "about", "label": "About Topoliner", "help": "Version, tool reference and release history.", "icon": "about", "params": "{part?: Overview | Documentation} (returns report, version and links)", "form": [{"name":"part","label":"Section","kind":"choice","tabs":true,"default":"Overview","choices":["Overview","Documentation"]}] }
   ],
+  "tab": {"label":"Topoliner","groups":[{"label":"Help","items":["about"]}]},
   "tools": [
     {"id":"topologyaudit","name":"1.01 Polygon topology check","params":[{"help":"The polygon layer to check. The layer is not modified, findings go\nto a separate point layer.","kind":"polygonLayer","label":"Layer to check (polygons)","name":"input","required":true},{"default":2.0,"help":"The distance below which a discrepancy counts as a technical error.","kind":"number","label":"Tolerance (in metres of the UTM zone)","name":"tolerance"},{"default":1.0,"help":"The area below which a fragment counts as technical debris. A\nreasonable starting point is the square of the tolerance.","kind":"number","label":"Debris area threshold (in square metres of the UTM zone)","name":"area"},{"help":"Needed when the layer is not a single coverage, for example when\nzones of several seams lie in one layer. Features of different\ngroups overlap by design, and without grouping each such overlap\ngoes into overlaps, duplicates and nesting. Field names of the layer, comma-separated.","kind":"text","label":"Grouping field or fields (optional)","name":"fields"},{"default":0.0,"help":"A cavity larger than this area is taken as part of the design and is\nnot a finding. This is a pillar, a lake, an unmapped area. A small\nhole in a coverage is a defect, a very large one almost never is.","kind":"number","label":"Cavity larger than this area is not counted as a gap (0 - ignore)","name":"cavity"},{"default":true,"help":"Pairwise comparison of features. On large layers this is the longest\npart of the check, and it can be switched off when only vertices and\ngaps are of interest.","kind":"bool","label":"Find overlaps, duplicates and nested objects","name":"do_overlaps"},{"default":true,"help":"A gap is a hole in the union of the coverage. A gap that opens onto\nthe outer edge is not a hole and is not found here. Vertex snapping\ncloses it.","kind":"bool","label":"Find gaps in the coverage","name":"do_gaps"},{"default":true,"help":"A vertex of one feature lies on or near a neighbour's edge, and the\nneighbour has no node at that point. Such places hinder snapping and\nbuilding the coverage model.","kind":"bool","label":"Find vertices without a node on a neighbour edge","name":"do_nodes"}],"summary":"The layer is not modified.","toolbox":"Topoliner › 1. Topology"},
     {"id":"lineaudit","name":"1.02 Line topology check","params":[{"help":"The line layer to check. The layer is not modified, findings go to a\nseparate point layer.","kind":"vectorLayer","label":"Layer to check (lines)","name":"input","required":true},{"default":2.0,"help":"The distance below which a discrepancy counts as an error. An\nundershoot or overshoot shorter than the tolerance counts as debris.","kind":"number","label":"Tolerance (in metres of the UTM zone)","name":"tolerance"},{"default":0.0,"help":"Lines shorter than this length go to the findings.","kind":"number","label":"Line length threshold (0 - ignore)","name":"min_length"},{"default":true,"help":"Three different cases at the end of a line. An undershoot or\novershoot shorter than the tolerance counts as debris, a dangle is\nleft to the operator. In a river network or a network of workings it\nis a mouth or a dead end.","kind":"bool","label":"Find dangles, undershoots and overshoots","name":"do_dangles"},{"default":true,"help":"Lines cross, and neither of them has a vertex at the crossing point.","kind":"bool","label":"Find crossings without a node","name":"do_crossings"},{"default":false,"help":"Two lines meet at their ends, and nothing else is at that point.\nThey can be merged. Off on purpose, many layers are split into\nsegments deliberately.","kind":"bool","label":"Find pseudo nodes","name":"do_pseudo"}],"summary":"The layer is not modified.","toolbox":"Topoliner › 1. Topology"},
@@ -194,7 +195,11 @@
       "The area below which a fragment counts as technical debris. A\nreasonable starting point is the square of the tolerance.": "Площадь, ниже которой фрагмент считается техническим мусором.\nРазумная точка отсчёта это квадрат допуска.",
       "The distance below which a discrepancy counts as a technical error.": "Расстояние, ниже которого расхождение считается технической погрешностью.",
       "The polygon layer to check. The layer is not modified, findings go\nto a separate point layer.": "Полигональный слой, который проверяется.\nСлой не изменяется, находки пишутся в отдельный слой точек.",
-      "About Topoliner": "О модуле Topoliner",
+      "About Topoliner": "О программе",
+      "Help": "Справка",
+      "Section": "Раздел",
+      "Overview": "Обзор",
+      "Documentation": "Документация",
       "Version, tool reference and release history.": "Версия, справочник инструментов и история выпусков.",
       "Topoliner for RustGIS: topology of polygon and line coverages. The tools find violations and tell technical debris from possible meaning. They compute as the QGIS plugin does and are checked against its runs.": "Topoliner для RustGIS: топология полигональных и линейных покрытий. Инструменты находят нарушения и отделяют технический мусор от возможного смысла. Считают так же, как модуль QGIS, и сверяются с его прогонами."
     }

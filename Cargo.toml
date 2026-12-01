@@ -6,7 +6,7 @@
 name = "topoliner-rustgis"
 description = "Topoliner для RustGIS: топология полигональных и линейных покрытий"
 # своя версия: выпуски расширения - теги rustgis-v<версия>
-version = "0.1.3"
+version = "0.1.4"
 edition = "2024"
 license = "GPL-3.0-or-later"
 authors = ["ООО «Информ++»"]

@@ -91,16 +91,16 @@ impl Product for Topoliner {
 
     fn command(&self, _host: &mut dyn Call, req: &J, lang: Lang) -> J {
         match req["id"].as_str().unwrap_or("") {
-            "about" => json!({"ok": about(lang)}),
+            "about" => json!({"ok": about(lang, req["params"]["part"].as_str())}),
             id => no_command(id, lang),
         }
     }
 }
 
-fn about(lang: Lang) -> J {
+fn about(lang: Lang, part: Option<&str>) -> J {
     let (title, text) = match lang {
         Lang::Ru => (
-            "О модуле Topoliner",
+            "О программе Topoliner",
             "Topoliner приводит в порядок топологию полигональных и линейных покрытий. Расширение считает так же, как модуль QGIS, и сверяется с его прогонами.",
         ),
         Lang::En => (
@@ -108,15 +108,26 @@ fn about(lang: Lang) -> J {
             "Topoliner puts the topology of polygon and line coverages in order. The extension computes as the QGIS plugin does and is checked against its runs.",
         ),
     };
+    let version = env!("CARGO_PKG_VERSION");
+    let (version_label, groups, manual_label, manual, releases_label) = match lang {
+        Lang::Ru => ("Версия", "1. Топология — 8 инструментов\n2. Генерализация — 3 инструмента",
+            "Справочник инструментов", "https://github.com/Valery35/topoliner-rustgis/blob/main/docs/tools.ru.md", "Выпуски"),
+        Lang::En => ("Version", "1. Topology — 8 tools\n2. Generalisation — 3 tools",
+            "Tool reference", "https://github.com/Valery35/topoliner-rustgis/blob/main/docs/tools.en.md", "Releases"),
+    };
+    let source = "https://github.com/Valery35/topoliner-rustgis";
+    let releases = format!("{source}/releases");
+    let report = match part {
+        Some("Documentation" | "Документация") => format!("{manual_label}\n{manual}\n\n{releases_label}\n{releases}\n\nGitHub\n{source}"),
+        _ => format!("Topoliner · RustGIS\n{version_label} {version}\n\n{text}\n\n{groups}\n\n© Информ++ · GPL-3.0-or-later"),
+    };
     json!({
-        "title": title,
-        "program": "Topoliner",
-        "version": env!("CARGO_PKG_VERSION"),
-        "text": [text],
+        "title": title, "program": "Topoliner", "version": version,
+        "report": report, "text": [text],
         "links": [
-            {"label": if lang == Lang::Ru { "Справочник инструментов" } else { "Tool reference" }, "url": if lang == Lang::Ru { "https://github.com/Valery35/topoliner-rustgis/blob/main/docs/tools.ru.md" } else { "https://github.com/Valery35/topoliner-rustgis/blob/main/docs/tools.en.md" }},
-            {"label": if lang == Lang::Ru { "Выпуски" } else { "Releases" }, "url": "https://github.com/Valery35/topoliner-rustgis/releases"},
-            {"label": "GitHub · Topoliner for RustGIS", "url": "https://github.com/Valery35/topoliner-rustgis"},
+            {"label": manual_label, "url": manual},
+            {"label": releases_label, "url": releases},
+            {"label": "GitHub · Topoliner for RustGIS", "url": source},
         ],
     })
 }

@@ -391,7 +391,10 @@ fn manifest_tools_follow_tools_json() {
         assert_eq!(&m["i18n"]["ru"][k], v, "нет перевода: {k}");
     }
     // правила RustGIS: имена, количество полей, пункты списков
-    assert!(m.get("tab").is_none());
+    assert_eq!(m["tab"]["label"], "Topoliner");
+    assert_eq!(m["tab"]["groups"], json!([{"label":"Help", "items":["about"]}]));
+    assert_eq!(m["commands"][0]["id"], "about");
+    assert_eq!(m["commands"][0]["form"][0]["tabs"], true);
     let mut ids = std::collections::HashSet::new();
     for t in &tools {
         assert!(ids.insert(t["id"].as_str().expect("id")));
