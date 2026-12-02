@@ -17,13 +17,6 @@ use serde_json::Value as J;
 /// Манифест как он лежит в репозитории.
 pub const PLUGIN_JSON: &str = include_str!("../plugin.json");
 
-/// Поля, которых в окне RustGIS нет.
-///
-/// `keep_z` хранит высоту в итоге. Слои RustGIS приходят без Z, хранить
-/// нечего, и в расчёте поле ведёт себя как выключенное. В окне модуля
-/// QGIS оно остаётся как было.
-pub const HIDDEN: &[&str] = &["keep_z", "z_mode"];
-
 /// Единицы в подписях полей, английские.
 ///
 /// Модуль QGIS считает в системе координат слоя, и подписи у него
@@ -104,7 +97,6 @@ pub fn tools_section(catalog: &Catalog) -> (Vec<J>, serde_json::Map<String, J>) 
                     field["default"] = json!(key == "REMAINS");
                 }
             }
-            params.retain(|p| !HIDDEN.contains(&p["name"].as_str().unwrap_or("")));
         }
         retell(t, UNITS_EN);
     }

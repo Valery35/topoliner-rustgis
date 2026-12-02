@@ -876,6 +876,68 @@ fn tr(lang: Lang, ru: &str, en: &str) -> String {
     }
 }
 
+/// Сводка и нумерованный список с теми же номерами, что и в слое OUTPUT.
+pub fn text_report(layer: &str, settings: &Settings, findings: &[Finding], hint: Option<&Hint>, lang: Lang) -> String {
+    let title = tr(lang, "Проверка топологии слоя", "Topology check for layer");
+    let mut lines = vec![
+        format!("Topoliner. {title} {layer}"), "=".repeat(70), String::new(),
+        format!("{}: {}", tr(lang, "Допуск", "Tolerance"), fmt(settings.tolerance)),
+        format!("{}: {}", tr(lang, "Порог площади", "Area threshold"), fmt(settings.area_threshold)), String::new()
+    ];
+    if findings.is_empty() {
+        lines.push(tr(lang, "Нарушений не найдено.", "No violations found."));
+        return lines.join("\n");
+    }
+    lines.extend([tr(lang, "Сводка", "Summary"), "-".repeat(70)]);
+    let label = |k: Kind| match lang { Lang::Ru => k.label_ru(), Lang::En => k.label() };
+    let mut summary = summarize(findings);
+    summary.sort_by_key(|s| std::cmp::Reverse(s.auto + s.review));
+    for s in summary {
+        lines.push(format!("{:<44} {:6}  {} {}  {} {}", label(s.kind), s.auto+s.review,
+            tr(lang, "чинится", "auto"), s.auto, tr(lang, "решать", "review"), s.review));
+    }
+    if let Some(h) = hint {
+        lines.extend([String::new(), tr(lang, "Расхождения вершин с рёбрами соседей", "Discrepancies between vertices and neighbour edges"), "-".repeat(70)]);
+        lines.push(format!("{} {}, {} {}, {} {}", tr(lang, "медиана", "median"), fmt(h.median),
+            tr(lang, "95 процентиль", "95th percentile"), fmt(h.p95), tr(lang, "максимум", "maximum"), fmt(h.max)));
+        if let Some(gap) = h.gap_at { lines.push(format!("{} {}", tr(lang, "разрыв в распределении около", "break in the distribution around"), fmt(gap))); }
+        if let Some(max) = h.ceiling {
+            lines.push(match lang {
+                Lang::Ru => format!("выше {} допуск брать не следует", fmt(max)),
+                Lang::En => format!("the tolerance should not exceed {}", fmt(max)),
+            });
+        }
+    }
+    for (severity, heading) in [
+        ("review", tr(lang, "Решать человеку", "Left to the operator")),
+        ("auto", tr(lang, "Чинится автоматически", "Fixed automatically")),
+    ] {
+        let mut group = findings.iter().enumerate().filter(|(_, f)| f.severity == severity).peekable();
+        if group.peek().is_some() {
+            lines.extend([String::new(), heading, "-".repeat(70)]);
+        }
+        for (i, f) in group {
+            let label = label(f.kind);
+            let mut row = vec![format!("{:5}  {label:<34}", i + 1)];
+            let ids = [f.fid, f.fid_b].into_iter().flatten().map(|id| id.to_string()).collect::<Vec<_>>();
+            if !ids.is_empty() {
+                row.push(format!("{} {}", tr(lang, "объекты", "objects"), ids.join(", ")));
+            }
+            if let Some([x, y]) = f.xy {
+                row.push(format!("{x:.2} {y:.2}"));
+            }
+            if !f.note.get(lang).is_empty() { row.push(f.note.get(lang).to_owned()); }
+            lines.push(row.join("  "));
+        }
+    }
+    let review = findings.iter().filter(|f| f.severity == SEVERITY_REVIEW).count();
+    lines.extend([String::new(), "-".repeat(70), match lang {
+        Lang::Ru => format!("Всего {}, из них решать человеку {review}", findings.len()),
+        Lang::En => format!("Total {}, of which left to the operator {review}", findings.len()),
+    }]);
+    lines.join("\n")
+}
+
 /// Строки журнала, как их печатает диалог модуля. Первой строки с именем
 /// и версией модуля здесь нет: у расширения своя версия.
 pub fn report(

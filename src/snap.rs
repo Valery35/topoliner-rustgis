@@ -655,6 +655,7 @@ pub struct Stats {
 
 /// Итог сшивки.
 pub struct Done {
+    pub moved: Vec<(usize, Pt, Pt)>,
     /// Кольца, замкнутые повтором первой вершины. `None` - кольцо
     /// выродилось.
     pub rings: Vec<Option<Vec<Pt>>>,
@@ -676,6 +677,7 @@ impl Done {
 pub fn clean(rings: &[Vec<Pt>], opts: &Settings) -> Done {
     let tolerance = opts.nodes.tolerance;
     let mut done = Done {
+        moved: Vec::new(),
         rings: rings.iter().map(|r| Some(r.clone())).collect(),
         events: Vec::new(),
         stats: Stats::default(),
@@ -729,6 +731,7 @@ pub fn clean(rings: &[Vec<Pt>], opts: &Settings) -> Done {
                     Some((idx, dist)) => {
                         let leader = [grid.xs[idx], grid.ys[idx]];
                         if dist > EPS {
+                            done.moved.push((ri, *p, leader));
                             done.stats.vertices_moved += 1;
                             sum_move += dist;
                             done.stats.max_move = done.stats.max_move.max(dist);

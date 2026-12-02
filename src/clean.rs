@@ -211,7 +211,8 @@ pub fn g_format(v: f64) -> String {
 }
 
 /// Настройки сшивки 1.05 из значений прогона.
-pub struct CleanRun {
+pub struct CleanRun<'a> {
+    pub values: &'a J,
     pub tolerance: f64,
     pub mode: Mode,
     pub priority: usize,
@@ -330,6 +331,30 @@ pub fn topology_clean(
         "OUTPUT".into(),
         shapes_layer(items, attrs, fields, &after, is_polygon),
     );
+    let values = run.values;
+    let sources = crate::heights::source_features(&values["INPUT"]);
+    let donors = crate::heights::Heights::from_features(crate::heights::features(&values["INPUT"]).chain(crate::heights::features(&values["REFERENCE"])));
+    if donors.has_z() {
+        let from_vertex = values["Z_MODE"].as_u64() == Some(1);
+        let mut moves = std::collections::HashMap::<usize,std::collections::HashMap<[u64;2], Pt>>::new();
+        for &(ring, old, target) in &done.moved {
+            moves.entry(flat.owner[order[ring]].0).or_default().insert(old.map(f64::to_bits), target);
+        }
+        let empty = std::collections::HashMap::new();
+        let kept = items.iter().zip(&after).enumerate().filter(|(_, (_, s))| !s.is_empty());
+        for (f, (i, ((id,_),_))) in out["OUTPUT"]["features"].as_array_mut().into_iter().flatten().zip(kept) {
+            if let Some(src) = sources.get(id) {
+                let own = crate::heights::Heights::with_moves(std::iter::once(*src), moves.get(&i).unwrap_or(&empty));
+                if own.has_z() {
+                    crate::heights::restore(&mut f["geometry"], &|xy| {
+                        own.vertex(xy, 0.0)
+                            .or_else(|| if from_vertex { donors.vertex(xy, 1e-9) } else { None })
+                            .or_else(|| own.along_edge(xy))
+                    });
+                }
+            }
+        }
+    }
     if run.report {
         out.insert("REPORT".into(), edits_layer(&done.events, Some(&order)));
     }

@@ -4,7 +4,7 @@ In the Tools pane, open Plugins › Topoliner. Choose the input layer, set the p
 
 Distances are in UTM metres and areas in square metres. Enter grouping field names separated by commas. Names in backticks are parameter IDs.
 
-Checked against Topoliner 0.13.5 in QGIS 4.2.3. RustGIS receives 2D coordinates. Z settings are omitted in 1.03, 1.05, 1.08 and 2.01. Tool 1.01 returns a findings layer without a separate text report.
+Checked against Topoliner 0.13.5 in QGIS 4.2.3. Enter a .txt path for the optional 1.01 report. Z settings apply to input geometry with elevations. Ordinary 2D layers remain two-dimensional.
 
 [README](https://github.com/Valery35/topoliner-rustgis#readme) · [Русский](tools.ru.md)
 
@@ -41,6 +41,7 @@ Checks polygon topology and writes findings to a point layer.
 | Find overlaps, duplicates and nested objects · `do_overlaps` | on | Pairwise comparison of features. On large layers this is the longest part of the check, and it can be switched off when only vertices and gaps are of interest. |
 | Find gaps in the coverage · `do_gaps` | on | A gap is a hole in the union of the coverage. A gap that opens onto the outer edge is not a hole and is not found here. Vertex snapping closes it. |
 | Find vertices without a node on a neighbour edge · `do_nodes` | on | A vertex of one feature lies on or near a neighbour's edge, and the neighbour has no node at that point. Such places hinder snapping and building the coverage model. |
+| Report as a list · `report_file` | optional | A numbered list of findings. It gives the number, what is wrong, for which features and where exactly. The number matches the num field in the findings layer, so the list leads to the place on the map, and the feature identifier leads to it in the source data. The list is convenient to hand over to whoever prepared the data. Enter the path to a text file (.txt). |
 
 **Output layers and attributes**
 
@@ -85,6 +86,7 @@ Fixes everything that is certainly technical debris and leaves alone anything th
 | Delete objects smaller than the area threshold · `drop_tiny` | off | Off by default. Deleting a feature destroys its attributes as well. Without this checkbox such features only go to the remaining problems layer. |
 | Cavity larger than this area is not counted as a gap (0 - ignore) · `cavity` | 0.0 | A cavity larger than this area is taken as part of the design and is not a finding. This is a pillar, a lake, an unmapped area. A small hole in a coverage is a defect, a very large one almost never is. |
 | Spike angle threshold, degrees · `spike` | 1.0 | A vertex is removed when the line turns back at it with an angle smaller than this value. A value of about one degree removes only obvious digitising artefacts. |
+| Restore Z values · `keep_z` | on | Intersection operations work in plan, so Z is taken from the nearest original vertex. For coverages this is correct. For layers with a sharp change in height along a border, check the result. |
 | Remaining problems · `remains` | on | Points where something cannot be fixed or is not allowed to be fixed. The fields are the same as in the findings layer of tool 1.01. |
 
 **Output layers and attributes**
@@ -128,6 +130,7 @@ Brings the borders of neighbouring objects to an exact match without moving geom
 | Mode · `mode` | Merge vertices and insert nodes (full snap) | Full snapping closes gaps and reconciles nodes. Node insertion only does not change any existing coordinate, it is a safe first pass for checking the amount of edits. Choices: Merge vertices and insert nodes (full snap), Insert nodes only (vertices do not move), Merge vertices only. |
 | Reference layer (optional) · `reference` | — | A layer that must not be touched. Its vertices become anchors, and the input layer is pulled to them. The reference itself is not modified. |
 | Which object attracts which · `priority` | Larger objects attract smaller ones | Defines whose vertices stay in place when merging. Usually the large feature stays in place and the small one is pulled to it. Choices: By object order in the layer, Larger objects attract smaller ones. |
+| Z value of an inserted node · `z_mode` | Interpolate along the edge | Interpolation keeps the shape of the edge in section. The second option is needed when nodes must match in height too. Choices: Interpolate along the edge, Take from the attracted vertex. |
 | Insert nodes at edge intersections · `crossings` | on | Needed for crossings where edges cross each other and have no shared vertices. Node insertion by vertices does not close such a case, because there is nothing to insert there. |
 | Do not modify objects narrower than the tolerance · `protect` | on | A feature narrower than the tolerance would have its opposite banks stuck together, and it would collapse into itself. With this checkbox it stays untouched and serves as an anchor. The neighbours are pulled to it. Without it such features are lost entirely. |
 | If snapping broke the geometry · `repair` | Repair, and if that fails restore the original geometry | Vertex merging turns the shape inside out if a feature is narrower than the tolerance. The opposite banks stick together. The first option tries to repair, and if the repair takes more than a quarter of the area, it restores the feature to its original state. The second restores the original at once, and the borders of such a feature stay inconsistent. The third writes the result as it came out. Choices: Repair, and if that fails restore the original geometry, Restore the original geometry, Leave as is. |
@@ -190,6 +193,7 @@ Puts drawn contours into a polygon coverage.
 | Overlay mode · `mode` | Overlay | Overlay gives the new feature the whole contour, the neighbours are trimmed. Clip leaves the neighbours their area, and the contour takes only free space. Inset gives the new feature what lies inside the coverage, and the area of the coverage does not change. Choices: Overlay, Clipping, Cutting in. |
 | Area threshold (in square metres of the UTM zone) · `area` | 1.0 | A neighbour remainder smaller than this area is not kept as a separate feature and goes to the contour entirely. A piece of a neighbour smaller than this area does not go to the contour, and the neighbour stays as it was. Zero cuts everything that intersected, down to slivers of microns. |
 | Allowed vertex deviation from the edge · `node_eps` | 1e-06 | The cut puts a vertex on the border between a neighbour and a third feature, and the third feature has no node at that point. The tool adds such nodes the way tool 1.06 does. The node is placed at the projection of the point onto the edge, so the shape and the area do not change. Zero switches the insertion off, and the cut leaves a violation behind. |
+| Restore Z values · `keep_z` | on | The overlay works in plan, so the elevation of a vertex is taken from the nearest original edge. A vertex in the middle of an edge gets an elevation computed along that edge. Features the cut did not touch are carried over unchanged. |
 
 **Output layers and attributes**
 
@@ -210,6 +214,7 @@ Thins out vertices so that a border shared by two neighbours stays shared.
 | Smoothing, number of passes (0 - no smoothing) · `smooth` | 0 | Corner cutting by the Chaikin scheme after thinning. The line stays inside the original, so no overshoots or new self-intersections appear. Smoothing runs along the same arcs, so the shared border of neighbours stays shared. Each pass roughly doubles the number of vertices, one or two passes are usually enough. |
 | Precision for matching shared vertices · `grid` | 1e-06 | Vertices closer than this value count as one. Needed when neighbours are stored with different coordinate precision. This is not the simplification tolerance, do not set metres here. |
 | Grouping field or fields (optional) · `fields` | — | Borders between features of different groups do not count as shared. Needed when several coverages lie in one layer. Field names of the layer, comma-separated. |
+| Keep Z values · `keep_z` | on | Thinning works on plan coordinates, the elevation is carried over from the remaining vertices. |
 
 **Output layers and attributes**
 

@@ -31,6 +31,7 @@ pub mod boundaries;
 pub mod clean;
 pub mod coverage;
 pub mod cut;
+mod heights;
 pub mod line_checks;
 pub mod manifest;
 pub mod product;

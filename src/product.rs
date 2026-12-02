@@ -17,6 +17,7 @@ use rustgis_kit::{Call, Catalog, Failure, Lang, Options, Product, Store};
 use serde_json::{Value as J, json};
 
 use crate::audit::{self, Settings};
+use crate::heights::{self, Heights};
 use crate::rings::segment_length_stats;
 use crate::{
     arcs, assembly, boundaries, clean, coverage, cut, line_checks, simplify, snap, topo_fix,
@@ -195,6 +196,15 @@ fn topology_audit(values: &J, lang: Lang) -> Result<(J, Vec<String>), Failure> {
     let mut messages = audit::report(items.len(), &s, &findings, hint.as_ref(), lang);
     if let Some(keys) = &keys {
         messages.insert(1, grouping_line(values, keys, lang));
+    }
+    if let Some(path) = values["REPORT_FILE"].as_str().filter(|p| !p.trim().is_empty()) {
+        let header = values["@INPUT"]["name"].as_str().unwrap_or("");
+        let text = audit::text_report(header, &s, &findings, hint.as_ref(), lang);
+        std::fs::write(path, text).map_err(|error| Failure::Run(format!("{path}: {error}")))?;
+        messages.push(match lang {
+            Lang::Ru => format!("Отчёт записан: {path}"),
+            Lang::En => format!("Report saved: {path}"),
+        });
     }
     let out = json!({"OUTPUT": audit::findings_layer(&findings, lang)});
     Ok((out, messages))
@@ -478,7 +488,21 @@ fn cut_into_coverage(values: &J, lang: Lang) -> Result<(J, Vec<String>), Failure
         .iter()
         .map(|(_v, p)| crate::backend::area(&crate::backend::geom_of(p)))
         .sum();
-    let out = json!({"OUTPUT": cut::coverage_layer(&records, &layer.fields)});
+    let mut out = json!({"OUTPUT": cut::coverage_layer(&records, &layer.fields)});
+    if flag(values, "KEEP_Z", true) {
+        let source = heights::source_features(&values["INPUT"]);
+        let input = Heights::from_features(heights::features(&values["INPUT"]));
+        if input.has_z() {
+            let edges = Heights::from_features(heights::features(&values["INPUT"]).chain(heights::features(&values["CUT"])));
+            let keys = order.iter().filter(|k| objects.get(k).is_some_and(|(_, p)| !p.is_empty()));
+            for (f, id) in out["OUTPUT"]["features"].as_array_mut().into_iter().flatten().zip(keys) {
+                let original = source.get(id).map(|f| Heights::from_features(std::iter::once(*f)));
+                heights::restore(&mut f["geometry"], &|xy| {
+                    original.as_ref().and_then(|h| h.vertex(xy, 0.0)).or_else(|| edges.along_edge(xy))
+                });
+            }
+        }
+    }
     let mut messages = cut::report(&t, mode, area, lang);
     // Строки про контуры идут сразу после режима наложения.
     for (i, line) in lines.into_iter().enumerate() {
@@ -564,10 +588,22 @@ fn topology_simplify(values: &J, lang: Lang) -> Result<(J, Vec<String>), Failure
     };
     let after = simplify::rebuild(&layer.items, &flat, &done.rings);
     let written = after.iter().filter(|p| !p.is_empty()).count();
-    let out = json!({
+    let mut out = json!({
         "OUTPUT": clean::shapes_layer(
             &layer.items, &layer.attrs, &layer.fields, &after, layer.is_polygon),
     });
+    if flag(values, "KEEP_Z", true) {
+        let sources = heights::source_features(&values["INPUT"]);
+        let kept = layer.items.iter().zip(&after).filter(|(_, s)| !s.is_empty());
+        for (f, ((id, _), _)) in out["OUTPUT"]["features"].as_array_mut().into_iter().flatten().zip(kept) {
+            if let Some(src) = sources.get(id) {
+                let h = Heights::from_features(std::iter::once(*src));
+                if h.has_z() {
+                    heights::restore(&mut f["geometry"], &|xy| h.vertex(xy, 0.0).or_else(|| h.along_edge(xy)));
+                }
+            }
+        }
+    }
     let outcome = simplify::Outcome {
         items: layer.items.len(),
         written,
@@ -613,6 +649,15 @@ fn topology_fix(values: &J, lang: Lang) -> Result<(J, Vec<String>), Failure> {
         "OUTPUT".into(),
         clean::shapes_layer(&layer.items, &layer.attrs, &layer.fields, &done.shapes, true),
     );
+    if flag(values, "KEEP_Z", true) {
+        let h = Heights::from_features(heights::features(&values["INPUT"]));
+        if h.has_z() {
+            let radius = s.tolerance.max(1e-6) * 4_f64.powi(5);
+            for f in out["OUTPUT"]["features"].as_array_mut().into_iter().flatten() {
+                heights::restore(&mut f["geometry"], &|xy| Some(h.vertex(xy, radius).unwrap_or(0.0)));
+            }
+        }
+    }
     if flag(values, "REMAINS", true) {
         out.insert("REMAINS".into(), audit::findings_layer(&done.left, lang));
     }
@@ -757,6 +802,7 @@ fn topology_clean(values: &J, lang: Lang) -> Result<(J, Vec<String>), Failure> {
         _ => snap::Mode::Both,
     };
     let run = clean::CleanRun {
+        values,
         tolerance,
         mode,
         priority: values.get("PRIORITY").and_then(J::as_u64).unwrap_or(1) as usize,

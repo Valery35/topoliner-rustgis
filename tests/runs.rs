@@ -438,8 +438,7 @@ fn manifest_tools_follow_tools_json() {
         let mut visible = Vec::new();
         for p in spec["params"].as_array().expect("QGIS parameters") {
             let key = p["key"].as_str().expect("key").to_lowercase();
-            if topoliner_rustgis::manifest::HIDDEN.contains(&key.as_str())
-                || (p["kind"] == "sink" && p["optional"] != true) {
+            if p["kind"] == "sink" && p["optional"] != true {
                 continue;
             }
             visible.push(key.clone());
@@ -458,17 +457,6 @@ fn manifest_tools_follow_tools_json() {
             .map(|p| p["name"].as_str().expect("name")).collect();
         assert_eq!(visible, params);
     }
-    // скрытых полей в окне нет
-    for t in &tools {
-        for p in t["params"].as_array().expect("params") {
-            assert!(
-                !topoliner_rustgis::manifest::HIDDEN.contains(&p["name"].as_str().unwrap_or("")),
-                "{}: {}",
-                t["id"],
-                p["name"]
-            );
-        }
-    }
     // Единицы в окне - метры зоны UTM, а не система координат слоя.
     // Расчёт всегда идёт в метрах, и подпись обязана это говорить.
     let text = serde_json::to_string(&m).expect("manifest");
@@ -476,4 +464,57 @@ fn manifest_tools_follow_tools_json() {
     assert!(!text.contains("единицах CRS"), "в манифесте осталось единицах CRS");
     assert!(text.contains("metres of the UTM zone"));
     assert!(text.contains("метрах зоны UTM") || text.contains("метры зоны UTM"));
+}
+
+#[test]
+fn inserted_node_elevations_match_qgis_test_z() {
+    // The two adjacent polygons from test_topo_core.TestZ in Topoliner for QGIS.
+    let a = json!([[0,0,100],[10,0,100],[10,10,200],[0,10,200],[0,0,100]]);
+    let b = json!([[10,0,50],[20,0,50],[20,10,50],[10,10,50],[10,5,55],[10,0,50]]);
+    for (mode, expected) in [(0,150.0),(1,55.0)] {
+        let run = json!({"tool":"topologyclean","values":{"MODE":1,"Z_MODE":mode,"TOLERANCE":2.0},
+            "input":{"INPUT":[{"id":1,"parts":[a]},{"id":2,"parts":[b]}]}});
+        let (out, _) = compute(&run, Lang::En);
+        let ring = out["OUTPUT"]["features"][0]["geometry"]["rings"][0].as_array().expect("ring");
+        let p = ring.iter().find(|p| p[0] == 10.0 && p[1] == 5.0).expect("inserted vertex");
+        assert_eq!(p[2], expected);
+    }
+}
+
+#[test]
+fn keep_z_controls_polygon_results() {
+    let a = json!([[0,0,20],[10,0,20],[10,10,20],[0,10,20],[0,0,20]]);
+    let cut = json!([[5,0],[15,0],[15,10],[5,10],[5,0]]);
+    for name in ["topologyfix","cutintocoverage","topologysimplify"] {
+        for keep in [true,false] {
+            let run = json!({"tool":name,"values":{"KEEP_Z":keep,"TOLERANCE":0.1},
+                "input":{"INPUT":[{"id":1,"parts":[a]}],"CUT":[{"id":2,"parts":[cut]}]}});
+            let (out, _) = compute(&run, Lang::En);
+            let features = out["OUTPUT"]["features"].as_array().expect("features");
+            assert!(!features.is_empty());
+            for feature in features {
+                let range = rustgis_kit::geom::z_range(&feature["geometry"]);
+                assert_eq!(range, keep.then_some((20.0,20.0)), "{name}: {feature}");
+            }
+        }
+    }
+}
+
+#[test]
+fn optional_report_matches_findings_and_surfaces_write_errors() {
+    let mut case = runs_of("topologyaudit").into_iter().find(|r| r["case"] == "small_overlap").expect("fixture");
+    let file = std::env::temp_dir().join(format!("topoliner-report-{}.txt", std::process::id()));
+    case["values"]["REPORT_FILE"] = json!(file);
+    let (out, _) = compute(&case, Lang::Ru);
+    let text = std::fs::read_to_string(&file).expect("UTF-8 report");
+    std::fs::remove_file(&file).expect("cleanup");
+    let features = out["OUTPUT"]["features"].as_array().expect("features");
+    assert!(!features.is_empty());
+    for f in features {
+        let n = f["values"][0].as_u64().expect("num");
+        assert!(text.lines().any(|row| row.starts_with(&format!("{n:5}  "))));
+    }
+    case["values"]["REPORT_FILE"] = json!(std::env::temp_dir());
+    let product = Topoliner { catalog: catalog() };
+    assert!(product.compute(product.catalog.tool("topologyaudit").expect("tool"), &run_values(&case), Lang::En).is_err());
 }

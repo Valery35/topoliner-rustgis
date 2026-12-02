@@ -436,9 +436,10 @@ dependencies = [
 
 [[package]]
 name = "topoliner-rustgis"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "geo",
+ "rstar",
  "rustgis-kit",
  "serde_json",
 ]

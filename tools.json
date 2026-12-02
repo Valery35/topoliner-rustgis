@@ -3,13 +3,7 @@
  "module": "topoliner",
  "version": "0.13.5",
  "generated_by": "tools/export_tools.py",
- "omitted": [
-  {
-   "tool": "topologyaudit",
-   "key": "REPORT_FILE",
-   "why": "У крейта нет вида поля для файла. Текстовый отчёт строится по слою находок."
-  }
- ],
+ "omitted": [],
  "tools": [
   {
    "code": "1.01",
@@ -134,6 +128,19 @@
       "en": "A vertex of one feature lies on or near a neighbour's edge, and the\nneighbour has no node at that point. Such places hinder snapping and\nbuilding the coverage model."
      },
      "default": true
+    },
+    {
+     "key": "REPORT_FILE",
+     "kind": "string",
+     "optional": true,
+     "label": {
+      "ru": "Отчёт списком",
+      "en": "Report as a list"
+     },
+     "hint": {
+      "ru": "Нумерованный список находок. В нём номер, что не так, у каких\nобъектов, где именно. Номер совпадает с полем num в слое\nнаходок, поэтому по списку место ищется на карте, а по\nидентификатору объекта в исходных данных.\nСписок удобно передать тому, кто данные готовил.\nУкажите путь к текстовому файлу (.txt).",
+      "en": "A numbered list of findings. It gives the number, what is wrong, for\nwhich features and where exactly. The number matches the num field\nin the findings layer, so the list leads to the place on the map,\nand the feature identifier leads to it in the source data. The list\nis convenient to hand over to whoever prepared the data.\nEnter the path to a text file (.txt)."
+     }
     },
     {
      "key": "OUTPUT",
