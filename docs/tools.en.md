@@ -1,5 +1,7 @@
 # Topoliner · RustGIS tool reference
 
+In 0.1.4, open About on the Topoliner tab. The tools are arranged in two groups in the Tools pane. There are no duplicate buttons on the Plugins tab.
+
 In the Tools pane, open Plugins › Topoliner. Choose the input layer, set the parameters and run the tool. Results appear as new layers.
 
 Distances are in UTM metres and areas in square metres. Enter grouping field names separated by commas. Names in backticks are parameter IDs.
@@ -183,6 +185,8 @@ Checks whether each group of objects assembles into one whole body.
 <a id="cutintocoverage"></a>
 
 ## 1.08 Contours into a coverage
+
+**Test two adjacent polygons.** Draw a polygon across their shared edge and extend it beyond the coverage. To keep the outer boundary, use the mode that inserts only the part inside the coverage. Compare the union areas before and after the operation and check for gaps along the shared edge. Repeat on the original layer using the mode that preserves existing polygons. Only the previously uncovered area should go to the new feature.
 
 Puts drawn contours into a polygon coverage.
 
