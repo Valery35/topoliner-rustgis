@@ -90,6 +90,11 @@ pub fn tools_section(catalog: &Catalog) -> (Vec<J>, serde_json::Map<String, J>) 
                 if layer_geometry(&tool.name, param) == ["polygon"] {
                     field["kind"] = json!("polygonLayer");
                 }
+                if key == "REPORT_FILE" {
+                    field["kind"] = json!("file");
+                    field["mode"] = json!("save");
+                    field["extensions"] = json!(["txt"]);
+                }
                 if param.kind == "field" && !param.optional {
                     field["required"] = json!(true);
                 }

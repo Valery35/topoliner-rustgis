@@ -422,6 +422,13 @@ fn manifest_tools_follow_tools_json() {
             }
         }
     }
+    let report = tools.iter().find(|t| t["id"] == "topologyaudit").expect("audit")
+        ["params"].as_array().expect("params").iter()
+        .find(|p| p["name"] == "report_file").expect("report");
+    assert_eq!(report["kind"], "file");
+    assert_eq!(report["mode"], "save");
+    assert_eq!(report["extensions"], json!(["txt"]));
+    assert_ne!(report["required"], true);
     // манифест описывает ровно те инструменты, что предлагает продукт
     assert_eq!(tools.len(), OPTIONS.offered.len());
     let catalog: J = serde_json::from_slice(topoliner_rustgis::TOOLS_JSON).expect("catalog");
